@@ -1,4 +1,4 @@
-#ui/email_preview_tab.py
+# ui/email_preview_tab.py
 import os
 import re
 import itertools
@@ -7,21 +7,46 @@ import base64
 import mimetypes
 
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QTableWidget,
-    QTableWidgetItem, QPushButton, QHeaderView, QAbstractItemView,
-    QTreeWidget, QTreeWidgetItem, QApplication, QStyle, QStackedWidget,
-    QCheckBox, QGroupBox, QLineEdit, QDateEdit, QProgressBar
+    QWidget,
+    QVBoxLayout,
+    QHBoxLayout,
+    QLabel,
+    QTableWidget,
+    QTableWidgetItem,
+    QPushButton,
+    QHeaderView,
+    QAbstractItemView,
+    QTreeWidget,
+    QTreeWidgetItem,
+    QApplication,
+    QStyle,
+    QStackedWidget,
+    QCheckBox,
+    QGroupBox,
+    QLineEdit,
+    QDateEdit,
+    QProgressBar,
 )
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWebEngineCore import QWebEngineProfile, QWebEnginePage
 
 # --- Imports for Animation ---
-from PySide6.QtCore import Qt, Signal, QPropertyAnimation, QEasingCurve, QDate, QObject, QThread
+from PySide6.QtCore import (
+    Qt,
+    Signal,
+    QPropertyAnimation,
+    QEasingCurve,
+    QDate,
+    QObject,
+    QThread,
+)
 from mbox.MBOX import MBOXReader
+
 
 # +++ NEW WORKER for loading subsequent chunks +++
 class ChunkLoaderWorker(QObject):
     """Worker to fetch the next chunk of emails in the background."""
+
     chunk_loaded = Signal(list)
 
     def __init__(self, generator, page_size):
@@ -38,6 +63,7 @@ class ChunkLoaderWorker(QObject):
 # +++ NEW WORKER for applying filters and loading the first chunk +++
 class FilterWorker(QObject):
     """Worker to apply new filters and fetch the very first chunk."""
+
     # Signal will emit: (the_new_generator, the_first_chunk, error_string_if_any)
     filter_finished = Signal(object, list, str)
 
@@ -52,18 +78,19 @@ class FilterWorker(QObject):
             # This is the first blocking operation
             mbox_reader = MBOXReader(self.mbox_path)
             results_generator = mbox_reader.search(**self.filters)
-            
+
             # This is the second blocking operation
             first_chunk = list(itertools.islice(results_generator, self.page_size))
-            
+
             self.filter_finished.emit(results_generator, first_chunk, None)
         except Exception as e:
             self.filter_finished.emit(None, [], f"Error applying filter: {e}")
 
+
 class EmailPreviewTab(QWidget):
     # Signals to navigate
     back_to_selection_requested = Signal()
-    proceed_to_conversion_requested = Signal(list) 
+    proceed_to_conversion_requested = Signal(list)
 
     def __init__(self):
         super().__init__()
@@ -73,8 +100,8 @@ class EmailPreviewTab(QWidget):
         self.results_generator = None
         self.is_loading_chunk = False
         self.all_selected_paths = []
-        self.all_results_loaded = False # Flag to know when to stop loading
-        
+        self.all_results_loaded = False  # Flag to know when to stop loading
+
         self.current_worker_thread = None
         self.filter_worker = None
         self.chunk_worker = None
@@ -93,20 +120,23 @@ class EmailPreviewTab(QWidget):
         right_pane.setMaximumWidth(300)
         right_layout = QVBoxLayout(right_pane)
         right_layout.setContentsMargins(0, 0, 0, 0)
-        
+
         tree_label = QLabel("Selected MBOX Files")
         tree_label.setStyleSheet("font-size: 15px; font-weight: bold; color: #333;")
         left_layout.addWidget(tree_label)
         self.mbox_tree = QTreeWidget()
         self.mbox_tree.setHeaderLabel("File System")
         self.mbox_tree.itemClicked.connect(self.on_mbox_file_selected)
-        self.mbox_tree.setStyleSheet("QTreeWidget{color:#333;background-color:#fff;border:1px solid #e0e0e0;border-radius:4px}QTreeWidget::item:selected{background-color:#e0f0ff;color:#333}QHeaderView::section{background-color:#f0f0f0;padding:5px;border:none;border-bottom:1px solid #e0e0e0;font-weight:700;color:#333}") # Styles unchanged
+        self.mbox_tree.setStyleSheet(
+            "QTreeWidget{color:#333;background-color:#fff;border:1px solid #e0e0e0;border-radius:4px}QTreeWidget::item:selected{background-color:#e0f0ff;color:#333}QHeaderView::section{background-color:#f0f0f0;padding:5px;border:none;border-bottom:1px solid #e0e0e0;font-weight:700;color:#333}"
+        )
         left_layout.addWidget(self.mbox_tree)
 
-        # --- Filter Group (Unchanged) ---
+        # --- Filter Group ---
         filter_group = QGroupBox("Filter Emails (Optional)")
-        # ... (all filter group widgets and layouts remain exactly the same) ...
-        filter_group.setStyleSheet("QGroupBox { font-size: 15px; font-weight: bold; color: #333; }")
+        filter_group.setStyleSheet(
+            "QGroupBox { font-size: 15px; font-weight: bold; color: #333; }"
+        )
         filter_layout = QVBoxLayout()
         filter_group.setLayout(filter_layout)
         filter_layout.addWidget(QLabel("From Address:"))
@@ -144,27 +174,32 @@ class EmailPreviewTab(QWidget):
         sidebar_and_main_splitter.addWidget(self.stacked_widget)
         sidebar_and_main_splitter.addWidget(right_pane)
         main_layout.addLayout(sidebar_and_main_splitter)
-        
+
         list_container = QWidget()
         list_layout = QVBoxLayout(list_container)
         list_layout.setContentsMargins(10, 0, 0, 0)
-        self.status_label = QLabel("Select an MBOX file from the left to view its emails.")
-        self.status_label.setStyleSheet("font-size: 15px; font-weight: bold; color: #333;")
+        self.status_label = QLabel(
+            "Select an MBOX file from the left to view its emails."
+        )
+        self.status_label.setStyleSheet(
+            "font-size: 15px; font-weight: bold; color: #333;"
+        )
         list_layout.addWidget(self.status_label)
 
         # --- MODIFIED: Create a stacked layout for the table and loading indicator ---
         self.table_stack = QStackedWidget()
         list_layout.addWidget(self.table_stack)
-        
+
         # --- Page 0 of stack: The Table ---
         table_widget_container = QWidget()
         table_layout = QVBoxLayout(table_widget_container)
-        table_layout.setContentsMargins(0,0,0,0)
+        table_layout.setContentsMargins(0, 0, 0, 0)
         table_layout.setSpacing(0)
         self.email_table = QTableWidget()
         self.email_table.setColumnCount(5)
-        self.email_table.setHorizontalHeaderLabels(["", "From", "To", "Subject", "Date"])
-        # ... (all email_table setup remains the same) ...
+        self.email_table.setHorizontalHeaderLabels(
+            ["", "From", "To", "Subject", "Date"]
+        )
         header = self.email_table.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.ResizeToContents)
         header.setSectionResizeMode(1, QHeaderView.Stretch)
@@ -174,8 +209,12 @@ class EmailPreviewTab(QWidget):
         self.email_table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.email_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.email_table.itemClicked.connect(self.display_email_details)
-        self.email_table.setStyleSheet("QTableWidget{color:#333;background-color:#fff;alternate-background-color:#f8f8f8;gridline-color:#e0e0e0}QTableWidget::item{color:#333;padding:5px}QHeaderView::section{background-color:#f0f0f0;padding:5px;border:none;border-bottom:1px solid #e0e0e0;font-weight:700;color:#333}") # Styles unchanged
-        self.email_table.verticalScrollBar().valueChanged.connect(self.check_scroll_position)
+        self.email_table.setStyleSheet(
+            "QTableWidget{color:#333;background-color:#fff;alternate-background-color:#f8f8f8;gridline-color:#e0e0e0}QTableWidget::item{color:#333;padding:5px}QHeaderView::section{background-color:#f0f0f0;padding:5px;border:none;border-bottom:1px solid #e0e0e0;font-weight:700;color:#333}"
+        )
+        self.email_table.verticalScrollBar().valueChanged.connect(
+            self.check_scroll_position
+        )
         self.email_table.setCornerButtonEnabled(False)
         table_layout.addWidget(self.email_table)
         self.table_stack.addWidget(table_widget_container)
@@ -187,24 +226,24 @@ class EmailPreviewTab(QWidget):
         loading_label = QLabel("Applying filters and loading emails...")
         loading_label.setStyleSheet("font-size: 16px; color: #555;")
         loading_bar = QProgressBar()
-        loading_bar.setRange(0, 0) # Indeterminate
+        loading_bar.setRange(0, 0)  # Indeterminate
         loading_bar.setMaximumWidth(300)
         loading_layout.addWidget(loading_label)
         loading_layout.addWidget(loading_bar)
         self.table_stack.addWidget(self.filter_loading_widget)
 
-        # +++ NEW: Add the "Loading more..." label for scrolling +++
         self.loading_more_label = QLabel("Loading more emails...")
         self.loading_more_label.setAlignment(Qt.AlignCenter)
-        self.loading_more_label.setStyleSheet("font-style: italic; color: #666; padding: 10px;")
+        self.loading_more_label.setStyleSheet(
+            "font-style: italic; color: #666; padding: 10px;"
+        )
         self.loading_more_label.hide()
         list_layout.addWidget(self.loading_more_label)
-        
+
         self.stacked_widget.addWidget(list_container)
 
-        # --- Detail View and Animation Setup (Unchanged) ---
+        # --- Detail View and Animation Setup ---
         self.detail_view_widget = QWidget(self)
-        # ... (all detail view, animation, and bottom button code remains the same) ...
         self.detail_view_widget.hide()
         detail_layout = QVBoxLayout(self.detail_view_widget)
         detail_layout.setContentsMargins(10, 0, 0, 0)
@@ -219,10 +258,14 @@ class EmailPreviewTab(QWidget):
         self.web_page = QWebEnginePage(self.web_profile, self.email_body_view)
         self.email_body_view.setPage(self.web_page)
         detail_layout.addWidget(self.email_body_view)
-        self.slide_in_animation = QPropertyAnimation(self.detail_view_widget, b"geometry")
+        self.slide_in_animation = QPropertyAnimation(
+            self.detail_view_widget, b"geometry"
+        )
         self.slide_in_animation.setDuration(300)
         self.slide_in_animation.setEasingCurve(QEasingCurve.InOutQuad)
-        self.slide_out_animation = QPropertyAnimation(self.detail_view_widget, b"geometry")
+        self.slide_out_animation = QPropertyAnimation(
+            self.detail_view_widget, b"geometry"
+        )
         self.slide_out_animation.setDuration(300)
         self.slide_out_animation.setEasingCurve(QEasingCurve.InOutQuad)
         self.slide_out_animation.finished.connect(self.detail_view_widget.hide)
@@ -244,11 +287,14 @@ class EmailPreviewTab(QWidget):
         # 2. We are not already loading a chunk.
         # 3. Not all results have been loaded yet.
         scroll_bar = self.email_table.verticalScrollBar()
-        if value == scroll_bar.maximum() and not self.is_loading_chunk and not self.all_results_loaded:
+        if (
+            value == scroll_bar.maximum()
+            and not self.is_loading_chunk
+            and not self.all_results_loaded
+        ):
             self.load_next_chunk()
 
     def on_checkbox_state_changed(self, state):
-        # ... (this method is unchanged) ...
         checkbox = self.sender()
         message_index = checkbox.property("email_index")
         if self.current_mbox_path not in self.unselected_indices_by_path:
@@ -261,7 +307,6 @@ class EmailPreviewTab(QWidget):
             unselected_set.add(message_index)
 
     def get_filters(self):
-        # ... (this method is unchanged) ...
         return {
             "from_contains": self.from_address_input.text().strip(),
             "to_contains": self.to_address_input.text().strip(),
@@ -269,7 +314,7 @@ class EmailPreviewTab(QWidget):
             "date_start": self.date_from_input.date().toPython(),
             "date_end": self.date_to_input.date().toPython(),
         }
-    
+
     # --- MODIFIED: on_filters_changed now calls the main loading method ---
     def on_filters_changed(self):
         """Reloads the current MBOX file with the new filter criteria."""
@@ -277,7 +322,6 @@ class EmailPreviewTab(QWidget):
             self.load_emails_from_file(self.current_mbox_path)
 
     def on_mbox_file_selected(self, item, column):
-        # ... (this method is unchanged) ...
         file_path = item.data(0, Qt.UserRole)
         if file_path and os.path.isfile(file_path):
             self.load_emails_from_file(file_path)
@@ -286,7 +330,7 @@ class EmailPreviewTab(QWidget):
     def load_emails_from_file(self, mbox_path):
         self.stacked_widget.setCurrentIndex(0)
         self.detail_view_widget.hide()
-        
+
         # Reset state for a new file/filter
         self.email_table.setRowCount(0)
         self.unselected_indices_by_path.setdefault(mbox_path, set()).clear()
@@ -299,7 +343,7 @@ class EmailPreviewTab(QWidget):
 
         filters = self.get_filters()
         PAGE_SIZE = 25
-        
+
         ### FIX: Assign thread and worker to instance variables ###
         self.current_worker_thread = QThread(parent=self)
         self.filter_worker = FilterWorker(self.current_mbox_path, filters, PAGE_SIZE)
@@ -307,7 +351,9 @@ class EmailPreviewTab(QWidget):
 
         self.filter_worker.filter_finished.connect(self._on_initial_load_finished)
         self.current_worker_thread.started.connect(self.filter_worker.run)
-        self.current_worker_thread.finished.connect(self.current_worker_thread.deleteLater)
+        self.current_worker_thread.finished.connect(
+            self.current_worker_thread.deleteLater
+        )
         # Clean up the worker after the signal is processed
         self.filter_worker.filter_finished.connect(self.current_worker_thread.quit)
         self.filter_worker.filter_finished.connect(self.filter_worker.deleteLater)
@@ -316,7 +362,7 @@ class EmailPreviewTab(QWidget):
 
     # --- NEW: Slot to handle the result from the FilterWorker ---
     def _on_initial_load_finished(self, generator, first_chunk, error_msg):
-        self.table_stack.setCurrentIndex(0) # Hide loading indicator
+        self.table_stack.setCurrentIndex(0)  # Hide loading indicator
         self.apply_filters_button.setEnabled(True)
 
         if error_msg:
@@ -326,16 +372,16 @@ class EmailPreviewTab(QWidget):
         self.results_generator = generator
         # Pass the loaded chunk to the table population method
         self._populate_table_with_chunk(first_chunk)
-        
+
     # --- MODIFIED: This method now starts the ChunkLoaderWorker ---
     def load_next_chunk(self):
         if not self.results_generator or self.is_loading_chunk:
             return
-            
+
         self.is_loading_chunk = True
-        self.loading_more_label.show() # Show the "Loading more..." label
+        self.loading_more_label.show()  # Show the "Loading more..." label
         PAGE_SIZE = 25
-        
+
         ### FIX: Assign thread and worker to instance variables ###
         self.current_worker_thread = QThread(parent=self)
         self.chunk_worker = ChunkLoaderWorker(self.results_generator, PAGE_SIZE)
@@ -343,11 +389,13 @@ class EmailPreviewTab(QWidget):
 
         self.chunk_worker.chunk_loaded.connect(self._on_chunk_loaded)
         self.current_worker_thread.started.connect(self.chunk_worker.run)
-        self.current_worker_thread.finished.connect(self.current_worker_thread.deleteLater)
+        self.current_worker_thread.finished.connect(
+            self.current_worker_thread.deleteLater
+        )
         # Clean up the worker after the signal is processed
         self.chunk_worker.chunk_loaded.connect(self.current_worker_thread.quit)
         self.chunk_worker.chunk_loaded.connect(self.chunk_worker.deleteLater)
-        
+
         self.current_worker_thread.start()
 
     # --- NEW: Slot to handle results from the ChunkLoaderWorker ---
@@ -362,14 +410,16 @@ class EmailPreviewTab(QWidget):
         if not messages_chunk:
             self.all_results_loaded = True
             if self.email_table.rowCount() == 0:
-                 self.status_label.setText(f"No emails found matching filters in {os.path.basename(self.current_mbox_path)}")
+                self.status_label.setText(
+                    f"No emails found matching filters in {os.path.basename(self.current_mbox_path)}"
+                )
             return
-        
+
         self.email_table.setSortingEnabled(False)
         for idx, msg in messages_chunk:
             row_position = self.email_table.rowCount()
             self.email_table.insertRow(row_position)
-            
+
             checkbox = QCheckBox()
             checkbox.setProperty("email_index", idx)
             checkbox.setChecked(True)
@@ -379,27 +429,32 @@ class EmailPreviewTab(QWidget):
             layout = QHBoxLayout(cell_widget)
             layout.addWidget(checkbox)
             layout.setAlignment(Qt.AlignCenter)
-            layout.setContentsMargins(0,0,0,0)
+            layout.setContentsMargins(0, 0, 0, 0)
             self.email_table.setCellWidget(row_position, 0, cell_widget)
-            
+
             from_item = QTableWidgetItem(self.decode_header(msg.get("From", "")))
-            from_item.setData(Qt.UserRole, msg) 
-            
+            from_item.setData(Qt.UserRole, msg)
+
             to_item = QTableWidgetItem(self.decode_header(msg.get("To", "")))
-            to_item.setData(Qt.UserRole, msg) 
+            to_item.setData(Qt.UserRole, msg)
             self.email_table.setItem(row_position, 1, from_item)
             self.email_table.setItem(row_position, 2, to_item)
-            self.email_table.setItem(row_position, 3, QTableWidgetItem(self.decode_header(msg.get("Subject", "(No Subject)"))))
-            self.email_table.setItem(row_position, 4, QTableWidgetItem(msg.get("Date", "")))
+            self.email_table.setItem(
+                row_position,
+                3,
+                QTableWidgetItem(
+                    self.decode_header(msg.get("Subject", "(No Subject)"))
+                ),
+            )
+            self.email_table.setItem(
+                row_position, 4, QTableWidgetItem(msg.get("Date", ""))
+            )
 
         self.email_table.setSortingEnabled(True)
-        self.status_label.setText(f"Showing {self.email_table.rowCount()} emails from {os.path.basename(self.current_mbox_path)}")
+        self.status_label.setText(
+            f"Showing {self.email_table.rowCount()} emails from {os.path.basename(self.current_mbox_path)}"
+        )
 
-    # --- All remaining methods are unchanged ---
-    # update_ui_for_selection, slide_in_details, slide_out_details,
-    # display_email_details, set_mbox_files, populate_mbox_tree,
-    # reset_ui, go_back, proceed_to_conversion, decode_header
-    # ... (paste all of these methods here without any changes) ...
     def update_ui_for_selection(self):
         if self.all_selected_paths:
             self.next_button.setText("Next: Conversion Options ▶")
@@ -409,7 +464,7 @@ class EmailPreviewTab(QWidget):
             self.next_button.setEnabled(False)
 
     def slide_in_details(self):
-        self.slide_out_animation.stop() 
+        self.slide_out_animation.stop()
         start_pos = self.stacked_widget.geometry()
         start_pos.setX(self.width())
         self.detail_view_widget.setGeometry(start_pos)
@@ -420,7 +475,7 @@ class EmailPreviewTab(QWidget):
         self.slide_in_animation.start()
 
     def slide_out_details(self):
-        self.slide_in_animation.stop() 
+        self.slide_in_animation.stop()
         start_pos = self.detail_view_widget.geometry()
         end_pos = self.stacked_widget.geometry()
         end_pos.setX(self.width())
@@ -432,41 +487,54 @@ class EmailPreviewTab(QWidget):
         if item.column() == 0:
             return
         message_item = self.email_table.item(item.row(), 1)
-        if not message_item: return
+        if not message_item:
+            return
         message = message_item.data(Qt.UserRole)
-        if not message: return
+        if not message:
+            return
         html_part, plain_part, image_parts = None, None, {}
         for part in message.walk():
             ctype = part.get_content_type()
-            cdispo = str(part.get('Content-Disposition'))
-            content_id = part.get('Content-ID')
+            cdispo = str(part.get("Content-Disposition"))
+            content_id = part.get("Content-ID")
             if content_id and part.get_payload(decode=True):
-                image_parts[content_id.strip().strip('<>')] = part
-            if ctype == 'text/html' and 'attachment' not in cdispo:
+                image_parts[content_id.strip().strip("<>")] = part
+            if ctype == "text/html" and "attachment" not in cdispo:
                 html_part = part
-            if ctype == 'text/plain' and 'attachment' not in cdispo:
+            if ctype == "text/plain" and "attachment" not in cdispo:
                 plain_part = part
         html_content = ""
         if html_part:
             try:
                 payload = html_part.get_payload(decode=True)
-                charset = html_part.get_content_charset() or 'utf-8'
-                html_content = payload.decode(charset, 'replace')
+                charset = html_part.get_content_charset() or "utf-8"
+                html_content = payload.decode(charset, "replace")
             except Exception as e:
                 html_content = f"<p>Error decoding HTML: {e}</p>"
         elif plain_part:
             try:
                 payload = plain_part.get_payload(decode=True)
-                charset = plain_part.get_content_charset() or 'utf-8'
-                html_content = f"<pre>{escape(payload.decode(charset, 'replace'))}</pre>"
+                charset = plain_part.get_content_charset() or "utf-8"
+                html_content = (
+                    f"<pre>{escape(payload.decode(charset, 'replace'))}</pre>"
+                )
             except Exception as e:
                 html_content = f"<p>Error decoding plain text: {e}</p>"
         if html_content and image_parts:
             for cid, img_part in image_parts.items():
                 try:
-                    mime_type = mimetypes.guess_type(img_part.get_filename() or '')[0] or 'application/octet-stream'
-                    base64_data = base64.b64encode(img_part.get_payload(decode=True)).decode('utf-8')
-                    html_content = re.sub(f'src=["\']cid:{re.escape(cid)}["\']', f'src="data:{mime_type};base64,{base64_data}"', html_content)
+                    mime_type = (
+                        mimetypes.guess_type(img_part.get_filename() or "")[0]
+                        or "application/octet-stream"
+                    )
+                    base64_data = base64.b64encode(
+                        img_part.get_payload(decode=True)
+                    ).decode("utf-8")
+                    html_content = re.sub(
+                        f"src=[\"']cid:{re.escape(cid)}[\"']",
+                        f'src="data:{mime_type};base64,{base64_data}"',
+                        html_content,
+                    )
                 except Exception as e:
                     print(f"Could not process embedded image with CID {cid}: {e}")
         headers = [f"{k}: {self.decode_header(v)}" for k, v in message.items()]
@@ -504,8 +572,10 @@ class EmailPreviewTab(QWidget):
                 word-break: break-all;
             }
         </style>
-        """ # Unchanged
-        collapsible_header_html = f"""<details><summary>View Headers</summary>{header_text}</details>"""
+        """
+        collapsible_header_html = (
+            f"""<details><summary>View Headers</summary>{header_text}</details>"""
+        )
         final_html = f"""<html><head>{collapsible_css}</head><body>{collapsible_header_html}<h2>Body:</h2><hr>{html_content}</body></html>"""
         self.email_body_view.setHtml(final_html)
         self.slide_in_details()
@@ -522,7 +592,7 @@ class EmailPreviewTab(QWidget):
                     first_item = first_item.child(0)
                 self.mbox_tree.setCurrentItem(first_item)
                 self.on_mbox_file_selected(first_item, 0)
-    
+
     def populate_mbox_tree(self, file_paths):
         self.mbox_tree.clear()
         nodes = {}
@@ -536,7 +606,11 @@ class EmailPreviewTab(QWidget):
             current_path = ""
             for part in parts[:-1]:
                 if not current_path:
-                    current_path = part + os.sep if os.name == 'nt' and len(part) == 2 and part.endswith(':') else part
+                    current_path = (
+                        part + os.sep
+                        if os.name == "nt" and len(part) == 2 and part.endswith(":")
+                        else part
+                    )
                 else:
                     current_path = os.path.join(current_path, part)
                 if current_path not in nodes:
@@ -557,13 +631,17 @@ class EmailPreviewTab(QWidget):
         self.detail_view_widget.hide()
         self.mbox_tree.clear()
         self.email_table.setRowCount(0)
-        self.email_body_view.setHtml("<p>Select an MBOX file and an email to view its content.</p>")
-        
+        self.email_body_view.setHtml(
+            "<p>Select an MBOX file and an email to view its content.</p>"
+        )
+
         self.current_mbox_path = None
         self.results_generator = None
         self.all_selected_paths = []
-        self.status_label.setText("Select an MBOX file from the left to view its emails.")
-        
+        self.status_label.setText(
+            "Select an MBOX file from the left to view its emails."
+        )
+
         self.update_ui_for_selection()
         self.next_button.setEnabled(False)
 
@@ -573,7 +651,7 @@ class EmailPreviewTab(QWidget):
         self.subject_input.clear()
         self.date_from_input.setDate(QDate(1950, 1, 1))
         self.date_to_input.setDate(QDate.currentDate())
-        
+
         # New state flags
         self.all_results_loaded = False
         self.is_loading_chunk = False
@@ -591,15 +669,19 @@ class EmailPreviewTab(QWidget):
         filters = self.get_filters()
         for path in self.all_selected_paths:
             unselected_set = self.unselected_indices_by_path.get(path, set())
-            tasks.append({
-                "path": path,
-                "filters": filters,
-                "unselected_indices": unselected_set,
-            })
+            tasks.append(
+                {
+                    "path": path,
+                    "filters": filters,
+                    "unselected_indices": unselected_set,
+                }
+            )
         self.proceed_to_conversion_requested.emit(tasks)
-            
+
     def decode_header(self, header):
         if isinstance(header, bytes):
-            try: return header.decode('utf-8', 'replace')
-            except Exception: return str(header)
+            try:
+                return header.decode("utf-8", "replace")
+            except Exception:
+                return str(header)
         return str(header)
