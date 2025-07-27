@@ -15,10 +15,11 @@ Compression=lzma
 SolidCompression=yes
 WizardStyle=modern
 
-LicenseFile=LICENSE.txt
+LicenseFile=LICENSE
 
 [Files]
-Source: "dist\main\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "dist\main.exe"; DestDir: "{app}"
+Source: "dist\main.exe.sig"; DestDir: "{app}"
 
 [Icons]
 Name: "{group}\MBOX File Converter"; Filename: "{app}\main.exe"; IconFilename: "{app}\main.exe"; IconIndex: 0
