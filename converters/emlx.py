@@ -1,10 +1,27 @@
 # converters/emlx.py
 import os
+from datetime import timezone
 from email import policy
+from email.utils import parsedate_to_datetime
 import plistlib  # Standard library for handling Apple's plist files
 import time
 from utils.sanitize_filename import sanitize_filename
 from utils.header_decoder import decode_email_header
+
+
+def _sent_timestamp(message):
+    date = message.get("Date")
+    if date:
+        try:
+            sent = parsedate_to_datetime(str(date))
+            # A -0000 offset produces a naive UTC datetime. Avoid local time.
+            if sent.tzinfo is None:
+                sent = sent.replace(tzinfo=timezone.utc)
+            return sent.timestamp()
+        except (ValueError, OverflowError, OSError):
+            pass
+    return time.time()
+
 
 def convert_mbox_to_emlx(message, output_path, idx):
     """
@@ -36,7 +53,7 @@ def convert_mbox_to_emlx(message, output_path, idx):
         # --- Create the XML Plist Metadata ---
         # We'll create a dictionary with some basic flags Apple Mail uses.
         plist_data = {
-            'date-sent': time.time(), # Use current time as a fallback
+            'date-sent': _sent_timestamp(message),
             'flags': 8590195713, # A common default for a read message
             'sender': decode_email_header(message.get('from', '')),
             'subject': subject,
